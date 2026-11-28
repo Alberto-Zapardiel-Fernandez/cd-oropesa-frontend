@@ -345,6 +345,13 @@ function getPrintableCategoryKey(category) {
   return normalized.includes('alevin') ? 'alevin' : normalized
 }
 
+function isCanteraCategory(category) {
+  const normalized = getPrintableCategoryKey(category)
+  return normalized.includes('juvenil') ||
+    normalized === 'senior' ||
+    normalized === 'senior femenino'
+}
+
 function buildPrintableCategoryColorMap(groups) {
   const categories = [...new Set(
     groups.flatMap(group => group.matches.map(match => getPrintableCategoryKey(match.category)))
@@ -456,6 +463,9 @@ export default function MatchesSection({ isAdmin }) {
   const [venues, setVenues] = useState([])
   const [weekendOffset, setWeekendOffset] = useState(0)
   const [viewMode, setViewMode] = useState('weekend')
+  const [printDialogOpen, setPrintDialogOpen] = useState(false)
+  const [printScope, setPrintScope] = useState('all')
+  const [printPending, setPrintPending] = useState(false)
   const [filtersExpanded, setFiltersExpanded] = useState(false)
   const [filters, setFilters] = useState({
     categoryId: '',
@@ -510,6 +520,17 @@ export default function MatchesSection({ isAdmin }) {
     return () => window.cancelAnimationFrame(frameId)
   }, [editingMatch, showForm])
 
+  useEffect(() => {
+    if (!printPending) return undefined
+
+    const frameId = window.requestAnimationFrame(() => {
+      window.print()
+      setPrintPending(false)
+    })
+
+    return () => window.cancelAnimationFrame(frameId)
+  }, [printPending])
+
   const weekendRange = getWeekendRange(weekendOffset)
   const sortByName = (first, second) =>
     first.name.localeCompare(second.name, 'es', { sensitivity: 'base' })
@@ -558,6 +579,14 @@ export default function MatchesSection({ isAdmin }) {
   const printTitle = viewMode === 'history'
     ? formatHistoryTitle(filters, seasons, sortedTeams)
     : formatScheduleTitle(weekendRange, getMatchesForWeekend(weekendRange))
+  const printableMatches = printScope === 'cantera'
+    ? visibleMatches.filter(match => !isCanteraCategory(match.category))
+    : visibleMatches
+  const printableGroups = viewMode === 'history'
+    ? printableMatches.length > 0
+      ? [{ key: 'ALL', title: 'Todos los partidos', matches: printableMatches }]
+      : []
+    : groupMatchesByLocation(printableMatches)
   const weekendMatches = getMatchesForWeekend(weekendRange)
   const candidateRestTeams = sortedTeams.filter(team => {
     if (filters.teamId && team.id !== filters.teamId) return false
@@ -705,7 +734,7 @@ export default function MatchesSection({ isAdmin }) {
           <div className='flex flex-wrap items-center justify-center gap-2 lg:justify-end'>
             <button
               type='button'
-              onClick={() => window.print()}
+              onClick={() => setPrintDialogOpen(true)}
               disabled={loading || Boolean(error)}
               title='En el diálogo de impresión, selecciona «Guardar como PDF».'
               aria-label='Imprimir o guardar el resumen de partidos como PDF'
@@ -742,6 +771,60 @@ export default function MatchesSection({ isAdmin }) {
               </button>
             )}
           </div>
+
+          {printDialogOpen && (
+            <div
+              className='fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4'
+              onMouseDown={event => {
+                if (event.target === event.currentTarget) setPrintDialogOpen(false)
+              }}
+            >
+              <section
+                role='dialog'
+                aria-modal='true'
+                aria-labelledby='print-options-title'
+                className='w-full max-w-md space-y-5 rounded-3xl border border-slate-700 bg-slate-900 p-6 shadow-2xl'
+              >
+                <header>
+                  <h2 id='print-options-title' className='text-xl font-black text-white'>¿Qué partidos quieres imprimir?</h2>
+                  <p className='mt-2 text-sm text-slate-400'>Elige el contenido que tendrá el PDF.</p>
+                </header>
+                <div className='grid gap-3'>
+                  <button
+                    type='button'
+                    onClick={() => {
+                      setPrintScope('all')
+                      setPrintDialogOpen(false)
+                      setPrintPending(true)
+                    }}
+                    className='rounded-2xl border border-slate-700 bg-slate-800 px-4 py-4 text-left text-sm font-bold text-white transition hover:border-blue-400 hover:bg-blue-500/15'
+                  >
+                    Todos los partidos
+                    <span className='mt-1 block text-xs font-normal text-slate-400'>Incluye todas las categorías visibles.</span>
+                  </button>
+                  <button
+                    type='button'
+                    onClick={() => {
+                      setPrintScope('cantera')
+                      setPrintDialogOpen(false)
+                      setPrintPending(true)
+                    }}
+                    className='rounded-2xl border border-slate-700 bg-slate-800 px-4 py-4 text-left text-sm font-bold text-white transition hover:border-emerald-400 hover:bg-emerald-500/15'
+                  >
+                    Solo cantera
+                    <span className='mt-1 block text-xs font-normal text-slate-400'>Excluye Juvenil, Senior Femenino y Senior.</span>
+                  </button>
+                </div>
+                <button
+                  type='button'
+                  onClick={() => setPrintDialogOpen(false)}
+                  className='w-full rounded-xl px-4 py-2.5 text-sm font-bold text-slate-300 transition hover:bg-slate-800 hover:text-white'
+                >
+                  Cancelar
+                </button>
+              </section>
+            </div>
+          )}
         </div>
       </div>
 
@@ -937,7 +1020,7 @@ export default function MatchesSection({ isAdmin }) {
         </header>
         <PrintableWeekend
           title={printTitle}
-          groups={displayGroups}
+          groups={printableGroups}
         />
         <footer className='matches-print-footer'>CD Oropesa · Calendario para compartir</footer>
       </div>, document.body)}
