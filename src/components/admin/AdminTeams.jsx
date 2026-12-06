@@ -25,11 +25,13 @@ export default function AdminTeams({ onManageRoster }) {
   const [opponents, setOpponents] = useState([])
   const [opponentForm, setOpponentForm] = useState(EMPTY_OPPONENT_FORM)
   const [opponentSearch, setOpponentSearch] = useState('')
+  const [editingOpponentId, setEditingOpponentId] = useState(null)
 
   const [teams, setTeams] = useState([])
   const [categories, setCategories] = useState([])
   const [seasons, setSeasons] = useState([])
   const [teamForm, setTeamForm] = useState(EMPTY_TEAM_FORM)
+  const [editingTeamId, setEditingTeamId] = useState(null)
 
   const [loadingData, setLoadingData] = useState(true)
   const [savingOpponent, setSavingOpponent] = useState(false)
@@ -86,7 +88,10 @@ export default function AdminTeams({ onManageRoster }) {
       return
     }
 
-    const alreadyExists = opponents.some(opponent => opponent.name.toLocaleLowerCase() === name.toLocaleLowerCase())
+    const alreadyExists = opponents.some(opponent =>
+      opponent.id !== editingOpponentId &&
+      opponent.name.toLocaleLowerCase() === name.toLocaleLowerCase()
+    )
 
     if (alreadyExists) {
       setError('Ese equipo rival ya está registrado.')
@@ -96,8 +101,8 @@ export default function AdminTeams({ onManageRoster }) {
     setSavingOpponent(true)
 
     try {
-      const newOpponent = await fetchApi('/opponents', {
-        method: 'POST',
+      const savedOpponent = await fetchApi(editingOpponentId ? `/opponents/${editingOpponentId}` : '/opponents', {
+        method: editingOpponentId ? 'PUT' : 'POST',
         body: JSON.stringify({
           name,
           contactPerson: opponentForm.contactPerson.trim(),
@@ -107,13 +112,29 @@ export default function AdminTeams({ onManageRoster }) {
         })
       })
 
-      setOpponents(current => [...current, newOpponent])
+      setOpponents(current => editingOpponentId
+        ? current.map(item => item.id === editingOpponentId ? savedOpponent : item)
+        : [...current, savedOpponent])
       setOpponentForm(EMPTY_OPPONENT_FORM)
+      setEditingOpponentId(null)
     } catch (err) {
       setError(err.message || 'No se pudo guardar el equipo rival.')
     } finally {
       setSavingOpponent(false)
     }
+
+  }
+
+  const handleEditOpponent = opponent => {
+    setEditingOpponentId(opponent.id)
+    setOpponentForm({
+      name: opponent.name || '',
+      contactPerson: opponent.contactPerson || '',
+      contactPhone: opponent.contactPhone || '',
+      contactEmail: opponent.contactEmail || '',
+      notes: opponent.notes || ''
+    })
+    setError('')
   }
 
   const handleDeleteOpponent = async opponent => {
@@ -143,8 +164,8 @@ export default function AdminTeams({ onManageRoster }) {
     setSavingTeam(true)
 
     try {
-      const newTeam = await fetchApi('/teams', {
-        method: 'POST',
+      const savedTeam = await fetchApi(editingTeamId ? `/teams/${editingTeamId}` : '/teams', {
+        method: editingTeamId ? 'PUT' : 'POST',
         body: JSON.stringify({
           name: teamForm.name.trim(),
           categoryId: teamForm.categoryId,
@@ -153,17 +174,46 @@ export default function AdminTeams({ onManageRoster }) {
         })
       })
 
-      setTeams(current => [...current, newTeam])
+      setTeams(current => editingTeamId
+        ? current.map(item => item.id === editingTeamId ? savedTeam : item)
+        : [...current, savedTeam])
       setTeamForm(current => ({
         ...current,
         name: '',
         groupName: ''
       }))
+      setEditingTeamId(null)
     } catch (err) {
       setError(err.message || 'No se pudo guardar el equipo del club.')
     } finally {
       setSavingTeam(false)
     }
+
+  }
+
+  const handleEditTeam = team => {
+    setEditingTeamId(team.id)
+    setTeamForm({
+      name: team.name || '',
+      categoryId: team.category?.id || '',
+      seasonId: team.season?.id || '',
+      groupName: team.groupName || ''
+    })
+    setError('')
+  }
+
+  const cancelOpponentEdit = () => {
+    setEditingOpponentId(null)
+    setOpponentForm(EMPTY_OPPONENT_FORM)
+  }
+
+  const cancelTeamEdit = () => {
+    setEditingTeamId(null)
+    setTeamForm(current => ({
+      ...current,
+      name: '',
+      groupName: ''
+    }))
   }
 
   const handleDeleteTeam = async team => {
@@ -261,8 +311,13 @@ export default function AdminTeams({ onManageRoster }) {
                 disabled={savingOpponent}
                 className='w-full rounded-2xl bg-red-600 py-3.5 text-sm font-bold text-white transition hover:bg-red-500 disabled:opacity-50'
               >
-                {savingOpponent ? 'Guardando...' : 'Añadir equipo rival'}
+                {savingOpponent ? 'Guardando...' : editingOpponentId ? 'Guardar cambios del rival' : 'Añadir equipo rival'}
               </button>
+              {editingOpponentId && (
+                <button type='button' onClick={cancelOpponentEdit} className='w-full rounded-2xl border border-slate-700 py-3.5 text-sm font-bold text-slate-300 transition hover:bg-slate-800'>
+                  Cancelar edición
+                </button>
+              )}
             </form>
 
             <Input
@@ -300,6 +355,15 @@ export default function AdminTeams({ onManageRoster }) {
                       )}
                     </div>
 
+                    <button
+                      type='button'
+                      onClick={() => handleEditOpponent(opponent)}
+                      className='rounded-lg px-2 py-1 text-xs font-bold text-blue-300 hover:bg-blue-500/10'
+                      title='Editar rival'
+                      aria-label={`Editar ${opponent.name}`}
+                    >
+                      Editar
+                    </button>
                     <button
                       type='button'
                       onClick={() => handleDeleteOpponent(opponent)}
@@ -404,8 +468,13 @@ export default function AdminTeams({ onManageRoster }) {
                 disabled={savingTeam || categories.length === 0 || seasons.length === 0}
                 className='w-full rounded-2xl bg-blue-600 py-3.5 text-sm font-bold text-white shadow-lg transition hover:bg-blue-500 disabled:opacity-50'
               >
-                {savingTeam ? 'Guardando...' : 'Añadir equipo del club'}
+                {savingTeam ? 'Guardando...' : editingTeamId ? 'Guardar cambios del equipo' : 'Añadir equipo del club'}
               </button>
+              {editingTeamId && (
+                <button type='button' onClick={cancelTeamEdit} className='w-full rounded-2xl border border-slate-700 py-3.5 text-sm font-bold text-slate-300 transition hover:bg-slate-800'>
+                  Cancelar edición
+                </button>
+              )}
             </form>
 
             {seasons.length === 0 && <p className='text-sm text-amber-300'>Primero crea una temporada en la pestaña Temporadas.</p>}
@@ -445,6 +514,15 @@ export default function AdminTeams({ onManageRoster }) {
                       aria-label={`Eliminar ${team.name}`}
                     >
                       🗑️
+                    </button>
+                    <button
+                      type='button'
+                      onClick={() => handleEditTeam(team)}
+                      className='rounded-lg px-2 py-1 text-xs font-bold text-blue-300 hover:bg-blue-500/10'
+                      title='Editar equipo'
+                      aria-label={`Editar ${team.name}`}
+                    >
+                      Editar
                     </button>
                   </div>
                 ))}

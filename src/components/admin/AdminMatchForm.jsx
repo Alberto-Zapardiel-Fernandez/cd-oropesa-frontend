@@ -22,11 +22,42 @@ function sortByName(first, second) {
   return first.name.localeCompare(second.name, 'es', { sensitivity: 'base' })
 }
 
+function normalizeCategoryText(value) {
+  return (value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('es')
+}
+
+function opponentMatchesCategory(opponent, categoryName) {
+  const opponentName = normalizeCategoryText(opponent.name)
+  const category = normalizeCategoryText(categoryName)
+
+  if (category.includes('infantil-cadete')) {
+    return opponentName.includes('infantil-cadete') ||
+      (opponentName.includes('infantil') && opponentName.includes('cadete'))
+  }
+
+  if (category.includes('senior femenino')) {
+    return opponentName.includes('femenino')
+  }
+
+  if (category.includes('senior')) {
+    return opponentName.includes('senior') && !opponentName.includes('femenino')
+  }
+
+  const categoryKey = ['prebenjamin', 'benjamin', 'alevin', 'infantil', 'cadete', 'juvenil']
+    .find(key => category.includes(key))
+
+  return categoryKey ? opponentName.includes(categoryKey) : true
+}
+
 export default function AdminMatchForm({ initialMatch, onMatchCreated, onMatchUpdated, onCancel }) {
   const [teams, setTeams] = useState([])
   const [opponents, setOpponents] = useState([])
   const [venues, setVenues] = useState([])
   const [formData, setFormData] = useState(EMPTY_FORM)
+  const [venueSearch, setVenueSearch] = useState('')
   const [loadingOptions, setLoadingOptions] = useState(true)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -48,10 +79,11 @@ export default function AdminMatchForm({ initialMatch, onMatchCreated, onMatchUp
         setOpponents(sortedOpponents)
         setVenues(sortedVenues)
 
+        const selectedVenueId = initialMatch?.venueId || sortedVenues.find(venue => venue.isHomeVenue)?.id || sortedVenues[0]?.id || ''
         setFormData({
           teamId: initialMatch?.teamId || sortedTeams[0]?.id || '',
           opponentId: initialMatch?.opponentId || sortedOpponents[0]?.id || '',
-          venueId: initialMatch?.venueId || sortedVenues.find(venue => venue.isHomeVenue)?.id || sortedVenues[0]?.id || '',
+          venueId: selectedVenueId,
           matchday: initialMatch?.matchday ?? '',
           matchDate: initialMatch?.matchDate || '',
           matchTime: initialMatch?.matchTime?.slice(0, 5) || '',
@@ -59,6 +91,7 @@ export default function AdminMatchForm({ initialMatch, onMatchCreated, onMatchUp
           awayScore: initialMatch?.awayScore ?? '',
           status: initialMatch?.status || 'SCHEDULED'
         })
+        setVenueSearch('')
       } catch (err) {
         setError(err.message || 'No se pudieron cargar equipos, rivales e instalaciones.')
       } finally {
@@ -75,6 +108,23 @@ export default function AdminMatchForm({ initialMatch, onMatchCreated, onMatchUp
   }
 
   const selectedVenue = venues.find(venue => venue.id === formData.venueId)
+  const teamCategoryId = initialMatch?.categoryId || teams.find(team => team.id === initialMatch?.teamId)?.category?.id
+  const availableTeams = initialMatch && teamCategoryId
+    ? teams.filter(team => team.category?.id === teamCategoryId)
+    : teams
+  const teamCategoryName = teams.find(team => team.category?.id === teamCategoryId)?.category?.name
+  const categoryOpponents = initialMatch && teamCategoryName
+    ? opponents.filter(opponent => opponentMatchesCategory(opponent, teamCategoryName))
+    : opponents
+  const availableOpponents = initialMatch && formData.opponentId && !categoryOpponents.some(opponent => opponent.id === formData.opponentId)
+    ? [...categoryOpponents, opponents.find(opponent => opponent.id === formData.opponentId)].filter(Boolean)
+    : categoryOpponents
+  const normalizedVenueSearch = venueSearch.trim().toLocaleLowerCase('es')
+  const filteredVenues = venues.filter(venue => {
+    if (!normalizedVenueSearch) return false
+    const searchableText = `${venue.name} ${venue.city} ${venue.address || ''}`.toLocaleLowerCase('es')
+    return searchableText.includes(normalizedVenueSearch)
+  })
   const matchLocation = getMatchLocation(selectedVenue)
   const venueIsUndetermined =
     selectedVenue?.name?.toLocaleLowerCase('es').includes('por determinar') ||
@@ -180,7 +230,7 @@ export default function AdminMatchForm({ initialMatch, onMatchCreated, onMatchUp
                 className={INPUT_STYLES}
                 required
               >
-                {teams.map(team => (
+                {availableTeams.map(team => (
                   <option
                     key={team.id}
                     value={team.id}
@@ -190,6 +240,11 @@ export default function AdminMatchForm({ initialMatch, onMatchCreated, onMatchUp
                   </option>
                 ))}
               </select>
+              {initialMatch && teamCategoryId && (
+                <span className='block text-xs font-normal text-slate-500'>
+                  Mostrando solo equipos de {teams.find(team => team.category?.id === teamCategoryId)?.category?.name || 'la categoría del partido'}.
+                </span>
+              )}
             </label>
 
             <label className='space-y-1.5 text-xs font-bold text-slate-400'>
@@ -201,7 +256,7 @@ export default function AdminMatchForm({ initialMatch, onMatchCreated, onMatchUp
                 className={INPUT_STYLES}
                 required
               >
-                {opponents.map(opponent => (
+                {availableOpponents.map(opponent => (
                   <option
                     key={opponent.id}
                     value={opponent.id}
@@ -210,26 +265,49 @@ export default function AdminMatchForm({ initialMatch, onMatchCreated, onMatchUp
                   </option>
                 ))}
               </select>
+              {initialMatch && teamCategoryName && (
+                <span className='block text-xs font-normal text-slate-500'>
+                  Mostrando solo rivales de {teamCategoryName}.
+                </span>
+              )}
             </label>
 
             <label className='space-y-1.5 text-xs font-bold text-slate-400'>
               Instalación
-              <select
-                name='venueId'
-                value={formData.venueId}
-                onChange={handleChange}
+              <input
+                type='search'
+                value={venueSearch}
+                onChange={event => setVenueSearch(event.target.value)}
                 className={INPUT_STYLES}
-                required
-              >
-                {venues.map(venue => (
-                  <option
-                    key={venue.id}
-                    value={venue.id}
-                  >
-                    {venue.name} — {venue.city}
-                  </option>
-                ))}
-              </select>
+                placeholder='Escribe nombre o localidad...'
+                aria-label='Buscar instalación'
+              />
+              {selectedVenue && (
+                <span className='block rounded-xl border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-xs font-semibold text-blue-200'>
+                  Seleccionada: {selectedVenue.name} — {selectedVenue.city}
+                </span>
+              )}
+              {venueSearch.trim() && (
+                <div className='max-h-52 overflow-y-auto rounded-2xl border border-slate-800 bg-slate-950 p-1'>
+                  {filteredVenues.length === 0 ? (
+                    <p className='p-3 text-xs text-slate-500'>No hay instalaciones que coincidan.</p>
+                  ) : filteredVenues.map(venue => (
+                    <button
+                      key={venue.id}
+                      type='button'
+                      onClick={() => {
+                        setFormData(current => ({ ...current, venueId: venue.id }))
+                        setVenueSearch('')
+                      }}
+                      className={`block w-full rounded-xl px-3 py-2 text-left text-xs transition hover:bg-blue-500/15 ${venue.id === formData.venueId ? 'bg-blue-500/20 text-blue-200' : 'text-slate-200'}`}
+                    >
+                      <span className='block font-bold'>{venue.name}</span>
+                      <span className='block text-slate-400'>{venue.city}{venue.address ? ` · ${venue.address}` : ''}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {!selectedVenue && <span className='block text-xs text-amber-300'>Selecciona una instalación escribiendo para buscar.</span>}
             </label>
 
             <label className='space-y-1.5 text-xs font-bold text-slate-400'>
