@@ -19,20 +19,7 @@ function formatDate(date) {
   }).format(new Date(`${date}T00:00:00`))
 }
 
-function getWeekdayDateRange(dateValue, direction) {
-  const date = new Date(`${dateValue}T00:00:00`)
-  const day = date.getDay()
-  const daysFromMonday = (day + 6) % 7
-  date.setDate(date.getDate() + (direction === 'start' ? -daysFromMonday : 6 - daysFromMonday))
-
-  return [
-    date.getFullYear(),
-    String(date.getMonth() + 1).padStart(2, '0'),
-    String(date.getDate()).padStart(2, '0')
-  ].join('-')
-}
-
-function getExpandedDateRange(startDate, endDate) {
+function getFilterDateRange(startDate, endDate) {
   if (!startDate && !endDate) return null
 
   const firstDate = startDate || endDate
@@ -41,8 +28,8 @@ function getExpandedDateRange(startDate, endDate) {
   const effectiveEnd = firstDate <= lastDate ? lastDate : firstDate
 
   return {
-    start: getWeekdayDateRange(effectiveStart, 'start'),
-    end: getWeekdayDateRange(effectiveEnd, 'end')
+    start: effectiveStart,
+    end: effectiveEnd
   }
 }
 
@@ -79,7 +66,7 @@ function formatWeekendRange(range) {
 function formatHistoryTitle(filters, seasons, teams) {
   const season = seasons.find(item => item.id === filters.seasonId)?.name
   const team = teams.find(item => item.id === filters.teamId)?.name
-  const dateRange = getExpandedDateRange(filters.startDate, filters.endDate)
+  const dateRange = getFilterDateRange(filters.startDate, filters.endDate)
   const period = dateRange
     ? ` · ${formatDateRangeTitle(dateRange)}`
     : ''
@@ -591,11 +578,11 @@ export default function MatchesSection({ isAdmin }) {
     )
   }
   const selectedWeekendMatchRange = getWeekendMatchRange(weekendRange)
-  const expandedDateRange = getExpandedDateRange(filters.startDate, filters.endDate)
-  const activeDateRange = expandedDateRange || selectedWeekendMatchRange
+  const filterDateRange = getFilterDateRange(filters.startDate, filters.endDate)
+  const activeDateRange = filterDateRange || selectedWeekendMatchRange
   const matchesBeforeLimit = sortedMatches.filter(match => {
-    if (viewMode === 'weekend' && !expandedDateRange && (match.matchDate < selectedWeekendMatchRange.start || match.matchDate > selectedWeekendMatchRange.end)) return false
-    if (expandedDateRange && (match.matchDate < activeDateRange.start || match.matchDate > activeDateRange.end)) return false
+    if (viewMode === 'weekend' && !filterDateRange && (match.matchDate < selectedWeekendMatchRange.start || match.matchDate > selectedWeekendMatchRange.end)) return false
+    if (filterDateRange && (match.matchDate < activeDateRange.start || match.matchDate > activeDateRange.end)) return false
     if (filters.categoryId && match.categoryId !== filters.categoryId) return false
     if (filters.teamId && match.teamId !== filters.teamId) return false
     if (filters.seasonId && match.seasonId !== filters.seasonId) return false
@@ -621,8 +608,8 @@ export default function MatchesSection({ isAdmin }) {
   const summaryContext = selectedSummaryTeam || selectedSummaryCategory || 'Todos los equipos'
   const printTitle = viewMode === 'history'
     ? formatHistoryTitle(filters, seasons, sortedTeams)
-    : expandedDateRange
-    ? formatDateRangeTitle(expandedDateRange)
+    : filterDateRange
+    ? formatDateRangeTitle(filterDateRange)
     : formatScheduleTitle(weekendRange, getMatchesForWeekend(weekendRange))
   const printableMatches = printScope === 'cantera'
     ? visibleMatches.filter(match => !isCanteraCategory(match.category))
