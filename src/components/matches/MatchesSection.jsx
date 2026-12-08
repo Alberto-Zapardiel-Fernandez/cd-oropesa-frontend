@@ -48,13 +48,19 @@ function formatDateRangeTitle(range) {
 function formatWeekRange(range) {
   const start = new Date(`${range.start}T00:00:00`)
   const end = new Date(`${range.end}T00:00:00`)
-  const formatter = new Intl.DateTimeFormat('es-ES', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric'
-  })
+  const monthFormatter = new Intl.DateTimeFormat('es-ES', { month: 'long' })
+  const startMonth = monthFormatter.format(start)
+  const endMonth = monthFormatter.format(end)
 
-  return `Semana del ${formatter.format(start)} al ${formatter.format(end)}`
+  if (start.getFullYear() === end.getFullYear() && start.getMonth() === end.getMonth()) {
+    return `Semana del ${start.getDate()} al ${end.getDate()} de ${endMonth} de ${end.getFullYear()}`
+  }
+
+  if (start.getFullYear() === end.getFullYear()) {
+    return `Semana del ${start.getDate()} de ${startMonth} al ${end.getDate()} de ${endMonth} de ${end.getFullYear()}`
+  }
+
+  return `Semana del ${start.getDate()} de ${startMonth} de ${start.getFullYear()} al ${end.getDate()} de ${endMonth} de ${end.getFullYear()}`
 }
 
 function formatHistoryTitle(filters, seasons, teams) {
