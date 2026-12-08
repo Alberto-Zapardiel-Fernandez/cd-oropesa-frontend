@@ -611,6 +611,9 @@ export default function MatchesSection({ isAdmin }) {
     : filterDateRange
     ? formatDateRangeTitle(filterDateRange)
     : formatScheduleTitle(weekendRange, getMatchesForWeekend(weekendRange))
+  const scheduleTitle = filterDateRange
+    ? formatDateRangeTitle(filterDateRange)
+    : formatScheduleTitle(weekendRange, getMatchesForWeekend(weekendRange))
   const printableMatches = printScope === 'cantera'
     ? visibleMatches.filter(match => !isCanteraCategory(match.category))
     : visibleMatches
@@ -743,7 +746,7 @@ export default function MatchesSection({ isAdmin }) {
                 </svg>
               </button>
               <p aria-live='polite' className='min-w-0 px-1 text-center text-xs font-bold leading-relaxed text-white sm:px-2 sm:text-sm'>
-                {formatScheduleTitle(weekendRange, getMatchesForWeekend(weekendRange))}
+                {scheduleTitle}
               </p>
               <button
                 type='button'
