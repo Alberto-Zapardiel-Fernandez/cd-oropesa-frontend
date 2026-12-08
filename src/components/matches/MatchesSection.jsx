@@ -4,7 +4,7 @@ import { fetchApi } from '../../services/api'
 import AdminMatchForm from '../admin/AdminMatchForm'
 import MatchCard from './MatchCard'
 import { getMatchLocation } from './matchLocation'
-import { getWeekendRange } from './weekendRanges'
+import { getWeekRange } from './weekendRanges'
 
 const FILTER_LABEL_STYLES = 'flex min-w-0 flex-col gap-1.5 text-xs font-medium text-slate-400'
 const FILTER_CONTROL_STYLES = 'h-11 w-full min-w-0 rounded-xl border border-slate-800 bg-slate-950 px-3 text-sm text-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30'
@@ -45,22 +45,16 @@ function formatDateRangeTitle(range) {
   return `Partidos del ${formatter.format(start)} al ${formatter.format(end)}`
 }
 
-function formatWeekendRange(range) {
-  const saturday = new Date(`${range.start}T00:00:00`)
-  const sunday = new Date(`${range.end}T00:00:00`)
-  const monthFormatter = new Intl.DateTimeFormat('es-ES', { month: 'long' })
-  const saturdayMonth = monthFormatter.format(saturday)
-  const sundayMonth = monthFormatter.format(sunday)
+function formatWeekRange(range) {
+  const start = new Date(`${range.start}T00:00:00`)
+  const end = new Date(`${range.end}T00:00:00`)
+  const formatter = new Intl.DateTimeFormat('es-ES', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric'
+  })
 
-  if (saturday.getFullYear() === sunday.getFullYear() && saturday.getMonth() === sunday.getMonth()) {
-    return `Fin de semana ${saturday.getDate()} y ${sunday.getDate()} de ${sundayMonth} de ${sunday.getFullYear()}`
-  }
-
-  if (saturday.getFullYear() === sunday.getFullYear()) {
-    return `Fin de semana del ${saturday.getDate()} de ${saturdayMonth} al ${sunday.getDate()} de ${sundayMonth} de ${sunday.getFullYear()}`
-  }
-
-  return `Fin de semana del ${saturday.getDate()} de ${saturdayMonth} de ${saturday.getFullYear()} al ${sunday.getDate()} de ${sundayMonth} de ${sunday.getFullYear()}`
+  return `Semana del ${formatter.format(start)} al ${formatter.format(end)}`
 }
 
 function formatHistoryTitle(filters, seasons, teams) {
@@ -72,34 +66,6 @@ function formatHistoryTitle(filters, seasons, teams) {
     : ''
 
   return `Historial${team ? ` · ${team}` : ''}${season ? ` · ${season}` : ''}${period}`
-}
-
-function getWeekendMatchRange(range) {
-  const friday = new Date(`${range.start}T00:00:00`)
-  friday.setDate(friday.getDate() - 1)
-
-  return {
-    start: [
-      friday.getFullYear(),
-      String(friday.getMonth() + 1).padStart(2, '0'),
-      String(friday.getDate()).padStart(2, '0')
-    ].join('-'),
-    end: range.end
-  }
-}
-
-function formatScheduleTitle(range, weekendMatches) {
-  const matchRange = getWeekendMatchRange(range)
-  const hasFridayMatch = weekendMatches.some(match => match.matchDate === matchRange.start)
-  if (!hasFridayMatch) return formatWeekendRange(range)
-
-  const friday = new Date(`${matchRange.start}T00:00:00`)
-  const sunday = new Date(`${matchRange.end}T00:00:00`)
-  const formatDateOptions = { day: 'numeric', month: 'long' }
-  const fridayLabel = new Intl.DateTimeFormat('es-ES', formatDateOptions).format(friday)
-  const sundayLabel = new Intl.DateTimeFormat('es-ES', formatDateOptions).format(sunday)
-
-  return `Partidos del ${fridayLabel} al ${sundayLabel} de ${sunday.getFullYear()}`
 }
 
 function formatStatus(status) {
@@ -558,7 +524,7 @@ export default function MatchesSection({ isAdmin }) {
     return () => window.cancelAnimationFrame(frameId)
   }, [printPending])
 
-  const weekendRange = getWeekendRange(weekendOffset)
+  const weekRange = getWeekRange(weekendOffset)
   const sortByName = (first, second) =>
     first.name.localeCompare(second.name, 'es', { sensitivity: 'base' })
   const sortedTeams = [...teams].sort(sortByName)
@@ -571,17 +537,13 @@ export default function MatchesSection({ isAdmin }) {
     if (dateOrder !== 0) return dateOrder
     return (a.matchTime || '99:99').localeCompare(b.matchTime || '99:99')
   })
-  const getMatchesForWeekend = range => {
-    const matchRange = getWeekendMatchRange(range)
-    return sortedMatches.filter(match =>
-      match.matchDate >= matchRange.start && match.matchDate <= matchRange.end
-    )
-  }
-  const selectedWeekendMatchRange = getWeekendMatchRange(weekendRange)
+  const weekMatches = sortedMatches.filter(match =>
+    match.matchDate >= weekRange.start && match.matchDate <= weekRange.end
+  )
   const filterDateRange = getFilterDateRange(filters.startDate, filters.endDate)
-  const activeDateRange = filterDateRange || selectedWeekendMatchRange
+  const activeDateRange = filterDateRange || weekRange
   const matchesBeforeLimit = sortedMatches.filter(match => {
-    if (viewMode === 'weekend' && !filterDateRange && (match.matchDate < selectedWeekendMatchRange.start || match.matchDate > selectedWeekendMatchRange.end)) return false
+    if (viewMode === 'weekend' && !filterDateRange && (match.matchDate < weekRange.start || match.matchDate > weekRange.end)) return false
     if (filterDateRange && (match.matchDate < activeDateRange.start || match.matchDate > activeDateRange.end)) return false
     if (filters.categoryId && match.categoryId !== filters.categoryId) return false
     if (filters.teamId && match.teamId !== filters.teamId) return false
@@ -610,10 +572,10 @@ export default function MatchesSection({ isAdmin }) {
     ? formatHistoryTitle(filters, seasons, sortedTeams)
     : filterDateRange
     ? formatDateRangeTitle(filterDateRange)
-    : formatScheduleTitle(weekendRange, getMatchesForWeekend(weekendRange))
+    : formatWeekRange(weekRange)
   const scheduleTitle = filterDateRange
     ? formatDateRangeTitle(filterDateRange)
-    : formatScheduleTitle(weekendRange, getMatchesForWeekend(weekendRange))
+    : formatWeekRange(weekRange)
   const printableMatches = printScope === 'cantera'
     ? visibleMatches.filter(match => !isCanteraCategory(match.category))
     : visibleMatches
@@ -622,7 +584,7 @@ export default function MatchesSection({ isAdmin }) {
       ? [{ key: 'ALL', title: 'Todos los partidos', matches: printableMatches }]
       : []
     : groupMatchesByLocation(printableMatches)
-  const weekendMatches = getMatchesForWeekend(weekendRange)
+  const weekendMatches = weekMatches
   const candidateRestTeams = sortedTeams.filter(team => {
     if (filters.teamId && team.id !== filters.teamId) return false
     if (filters.seasonId && team.season?.id !== filters.seasonId) return false

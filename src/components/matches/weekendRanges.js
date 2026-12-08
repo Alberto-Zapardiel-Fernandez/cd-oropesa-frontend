@@ -39,6 +39,21 @@ export function getWeekendRange(offset = 0, referenceDate = new Date()) {
   }
 }
 
+export function getWeekRange(offset = 0, referenceDate = new Date()) {
+  const today = new Date(referenceDate)
+  today.setHours(0, 0, 0, 0)
+  const daysFromMonday = (today.getDay() + 6) % 7
+  const monday = new Date(today)
+  monday.setDate(today.getDate() - daysFromMonday + offset * 7)
+  const sunday = new Date(monday)
+  sunday.setDate(monday.getDate() + 6)
+
+  return {
+    start: getLocalDateKey(monday),
+    end: getLocalDateKey(sunday)
+  }
+}
+
 export function getPreviousWeekendRange(referenceDate = new Date()) {
   return getWeekendRange(-1, referenceDate)
 }
